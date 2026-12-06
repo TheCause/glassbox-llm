@@ -13,7 +13,10 @@ Laboratoire transparent de compilation de tenseurs et d'inférence LLM en **Rust
 - **Établi visuel local (IHM drag & drop)** : `src/server.rs` + `ui/index.html` — comparer A (baseline) vs B (tes briques), inspecter entrée / traitement / sortie / Δ local sur chaque étape, lire le code C et les shaders Metal générés, et exécuter sur GPU Metal.
 
 ## Démonstration vidéo
-Voir [`docs/demo.mp4`](docs/demo.mp4) (1080p, voix off FR normalisée à −14 LUFS + sous-titres FR intégrés).
+
+https://github.com/user-attachments/assets/bff5622f-22f3-4376-9253-79835a7bec09
+
+*(1080p, voix off FR normalisée + sous-titres FR intégrés — également disponible en local dans [`docs/demo.mp4`](docs/demo.mp4).)*
 
 ## Démarrage rapide
 

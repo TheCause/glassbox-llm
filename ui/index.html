@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>glassbox-llm — Établi visuel de couche d'inférence</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f16;
+      --panel: #121823;
+      --panel-2: #182130;
+      --panel-3: #1f2b3f;
+      --border: #2a374f;
+      --text: #e8effa;
+      --muted: #8fa3bf;
+      --accent: #4cc9f0;
+      --green: #7ae582;
+      --amber: #f4a261;
+      --red: #e76f51;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select, input[type="text"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 9px;
+      font-size: 12.5px;
+    }
+    input[type="text"] { width: 250px; font-family: var(--mono); }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--accent);
+      background: rgba(76, 201, 240, 0.14);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    button:hover { background: rgba(76, 201, 240, 0.25); }
+    button.ghost {
+      border-color: var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-weight: 500;
+    }
+    button.ghost:hover { color: var(--text); border-color: var(--muted); }
+    .badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--green); border-color: rgba(122,229,130,0.4); background: rgba(122,229,130,0.1); }
+    .badge.mod { color: var(--amber); border-color: rgba(244,162,97,0.5); background: rgba(244,162,97,0.12); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 270px minmax(340px, 430px) 1fr;
+      min-height: calc(100vh - 58px);
+    }
+    @media (max-width: 1150px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    /* Colonne gauche : Palette Drag & Drop */
+    .palette {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .palette h2, .rail h2, .inspector h2 {
+      margin: 0;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .pal-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pal-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .brick-chip {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 7px 9px;
+      cursor: grab;
+      user-select: none;
+      transition: transform 0.1s, border-color 0.1s;
+    }
+    .brick-chip:hover { border-color: var(--accent); transform: translateX(2px); }
+    .brick-chip:active { cursor: grabbing; }
+    .brick-chip .name { font-size: 12.5px; font-weight: 600; }
+    .brick-chip .desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Colonne centrale : Rail d'étapes du modèle */
+    .rail {
+      border-right: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .model-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .model-card .title { font-size: 13.5px; font-weight: 600; }
+    .model-card .meta { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .io-cap {
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px dashed var(--border);
+      border-radius: 6px;
+      padding: 6px;
+    }
+    .arrow {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1;
+      margin: -4px 0;
+    }
+    .stage-node {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .stage-node:hover { border-color: var(--muted); }
+    .stage-node.selected {
+      border-color: var(--accent);
+      background: var(--panel-2);
+    }
+    .stage-node.modified {
+      border-left: 4px solid var(--amber);
+    }
+    .stage-node.drop-compatible {
+      border-color: var(--green);
+      border-style: dashed;
+      background: rgba(122, 229, 130, 0.08);
+    }
+    .stage-node.drop-over {
+      border-style: solid;
+      background: rgba(122, 229, 130, 0.2);
+    }
+    .stage-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .stage-label { font-size: 13px; font-weight: 600; }
+    .stage-brick {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 5px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--accent);
+    }
+    .stage-delta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .remove-btn {
+      border: 1px solid rgba(231, 111, 81, 0.5);
+      background: rgba(231, 111, 81, 0.12);
+      color: var(--red);
+      padding: 1px 6px;
+      font-size: 11px;
+      border-radius: 4px;
+    }
+
+    /* Colonne droite : Inspecteur de l'étape + compilateur */
+    .inspector {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .verdict {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 13px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 8px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+    .kpi .k { font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+    .kpi .v { font-family: var(--mono); font-size: 16px; font-weight: 600; margin-top: 3px; }
+    .kpi .sub { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
+    .stage-inspector {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .stage-inspector-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .stage-inspector-head h3 { margin: 0; font-size: 15px; }
+    .param-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--panel-2);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+    .io-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 900px) { .io-grid { grid-template-columns: 1fr; } }
+    .io-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+    }
+    .io-box h4 {
+      margin: 0 0 6px 0;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+    }
+    .stat-line {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .sample-vals {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+      background: var(--bg);
+      border-radius: 4px;
+      padding: 6px;
+      word-break: break-all;
+    }
+    .treatment-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .treatment-box h4 {
+      margin: 0 0 4px 0;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+
+    /* Sous le capot : noyaux C cliquables */
+    .underhood {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .kernel-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .kpill {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .kpill.active {
+      border-color: var(--accent);
+      color: var(--text);
+      background: rgba(76, 201, 240, 0.16);
+    }
+    pre {
+      margin: 0;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      overflow-x: auto;
+      max-height: 320px;
+      color: #d6e4f7;
+    }
+    .tok-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .tok-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: var(--text);
+    }
+    .tok-pill span { color: var(--muted); font-size: 10px; margin-left: 3px; }
+    .end-card {
+      background: var(--panel);
+      border: 1.5px solid var(--accent);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .end-card h3 {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .emitted-box {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+    }
+    .emitted-tok {
+      color: var(--green);
+      font-weight: 700;
+      background: rgba(122, 229, 130, 0.14);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .emitted-tok.changed {
+      color: var(--amber);
+      background: rgba(244, 162, 97, 0.18);
+    }
+    .prob-bar-row {
+      display: grid;
+      grid-template-columns: 78px 1fr 48px;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .prob-track {
+      height: 7px;
+      background: var(--bg);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .prob-fill {
+      height: 100%;
+      background: var(--accent);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>glassbox-llm · Établi d'architecture</h1>
+      <span class="badge ok" id="status">Prêt</span>
+    </div>
+    <div class="toolbar">
+      <select id="model-select" title="Architecture du modèle">
+        <option value="qwen25_real" selected>★ Qwen2.5-0.5B-Instruct (RÉEL · 24 couches)</option>
+        <option value="llama">Labo 1 couche : Llama / Mistral</option>
+        <option value="gemma4">Labo 1 couche : Gemma 4 (local)</option>
+        <option value="qwen38_deltanet">Labo 1 couche : Qwen 3.8 (DeltaNet)</option>
+      </select>
+      <select id="layer-select" title="Couche inspectée (Qwen2.5)">
+        <option value="0" selected>Couche 0</option>
+        <option value="5">Couche 5</option>
+        <option value="11">Couche 11</option>
+        <option value="17">Couche 17</option>
+        <option value="23">Couche 23</option>
+      </select>
+      <select id="scope-select" title="Portée des briques">
+        <option value="all" selected>Briques : Toutes (24 couches)</option>
+        <option value="layer">Briques : Couche choisie seule</option>
+      </select>
+      <select id="maxtok-select" title="Tokens générés">
+        <option value="4">4 tokens</option>
+        <option value="8" selected>8 tokens</option>
+        <option value="12">12 tokens</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);">
+        <input type="checkbox" id="chat-mode" checked /> Mode Chat
+      </label>
+      <input type="text" id="hf-input" placeholder="HF org/repo ou /chemin/config.json" style="width:200px;" />
+      <button id="hf-load-btn" class="ghost">Config HF</button>
+      <input type="text" id="st-input" class="hidden" />
+      <select id="preset-select" class="hidden">
+        <option value="outliers_llm" selected>Outliers</option>
+      </select>
+      <select id="dim-select" class="hidden">
+        <option value="8" selected>dim=8</option>
+      </select>
+      <button id="reset-btn" class="ghost">Réinitialiser</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- GAUCHE : PALETTE DE BRIQUES DRAG & DROP -->
+    <aside class="palette">
+      <h2>Palette de briques</h2>
+      <div class="hint">
+        Glisse une brique sur un emplacement compatible du pipeline au centre (il s'allume en vert), ou clique sur une étape pour l'inspecter.
+      </div>
+      <div id="palette-list"></div>
+    </aside>
+
+    <!-- CENTRE : RAIL COMPLET DES ÉTAPES DU MODÈLE -->
+    <section class="rail">
+      <h2>Pipeline complet : Texte → Couche → Token émis</h2>
+      <div class="model-card">
+        <div class="title" id="bp-name">—</div>
+        <div class="meta" id="bp-summary">—</div>
+        <div class="meta" id="weights-source" style="color:var(--accent); font-family:var(--mono);">—</div>
+      </div>
+
+      <!-- DÉBUT : Prompt -> Tokens -> Embedding -->
+      <div class="end-card" style="border-color:var(--border);">
+        <h3>Début · Prompt → Tokenizer BPE → Embedding</h3>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="prompt-input" value="Quelle est la capitale de la France ?" style="width:100%;" />
+          <button id="prompt-run-btn">Générer</button>
+        </div>
+        <div class="tok-row" id="token-pills"></div>
+      </div>
+      <div class="arrow">↓</div>
+
+      <div id="stage-rail"></div>
+
+      <div class="arrow">↓</div>
+      <!-- FIN : Norm finale -> lm_head -> Top-5 -> Token émis -->
+      <div class="end-card" id="end-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>Fin · lm_head → Top-5 → Token émis</h3>
+          <span class="badge ok" id="same-tok-badge">—</span>
+        </div>
+        <div class="emitted-box">
+          <div style="color:var(--muted); font-size:11px;">A (baseline) :</div>
+          <div id="emitted-a">—</div>
+        </div>
+        <div class="emitted-box">
+          <div style="color:var(--muted); font-size:11px;">B (avec tes briques) :</div>
+          <div id="emitted-b">—</div>
+        </div>
+        <div style="font-size:11px; color:var(--muted);" id="top5-caption">Top-5 probabilités (B) — vocabulaire Qwen2.5 (151 936 tokens) :</div>
+        <div id="top5-bars" style="display:flex; flex-direction:column; gap:4px;"></div>
+      </div>
+    </section>
+
+    <!-- DROITE : INSPECTEUR DE L'ÉTAPE SÉLECTIONNÉE + COMPILATEUR -->
+    <main class="inspector">
+      <div class="verdict" id="verdict">Chargement…</div>
+      <div class="kpi-row" id="kpis"></div>
+
+      <div class="stage-inspector" id="stage-inspector">
+        <div class="stage-inspector-head">
+          <h3 id="ins-title">Sélectionne une étape au centre</h3>
+          <span class="badge" id="ins-badge">—</span>
+        </div>
+        <div class="param-bar hidden" id="ins-params"></div>
+        <div class="treatment-box">
+          <h4>2. Comment c'est traité à cette étape</h4>
+          <div id="ins-treatment">—</div>
+        </div>
+        <div class="io-grid">
+          <div class="io-box">
+            <h4>1. Ce qui rentre</h4>
+            <div class="stat-line" id="ins-in-stats">—</div>
+            <div class="sample-vals" id="ins-in-sample">—</div>
+          </div>
+          <div class="io-box">
+            <h4>3. Ce qui sort</h4>
+            <div class="stat-line" id="ins-out-stats">—</div>
+            <div class="sample-vals" id="ins-out-sample">—</div>
+          </div>
+        </div>
+        <div class="treatment-box">
+          <h4>4. Impact local à la sortie de cette étape (vs baseline du modèle)</h4>
+          <div class="stat-line" id="ins-impact">—</div>
+        </div>
+      </div>
+
+      <div class="underhood">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2>Sous le capot — Noyaux compilés (C CPU / Metal GPU)</h2>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button id="view-c-btn" class="kpill active">Code C (CPU)</button>
+            <button id="view-metal-btn" class="kpill">Shader Metal (GPU)</button>
+            <button id="view-ir-btn" class="kpill">IR UOp brut</button>
+            <button id="run-metal-btn">Exécuter sur GPU Metal</button>
+          </div>
+        </div>
+        <div id="metal-status" class="stat-line hidden" style="color:var(--green);"></div>
+        <div class="kernel-pills" id="kernel-pills"></div>
+        <pre id="kernel-code"></pre>
+        <pre id="ir-raw" class="hidden"></pre>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const PALETTE = [
+      {
+        group: "Cache K (Clés)",
+        slotKind: "cache_k",
+        items: [
+          { brick: "fp32", name: "Cache K FP32", desc: "Baseline sans compression (4 o/val)" },
+          { brick: "quant:4", name: "QuantK 4 bits", desc: "Quantification symétrique naïve sur K" },
+          { brick: "turboquant:4", name: "TurboQuantK 4 bits", desc: "Rotation Hadamard + quant 4b sur K" },
+        ],
+      },
+      {
+        group: "Cache V (Valeurs)",
+        slotKind: "cache_v",
+        items: [
+          { brick: "fp32", name: "Cache V FP32", desc: "Baseline sans compression (4 o/val)" },
+          { brick: "quant:4", name: "QuantV 4 bits", desc: "Quantification symétrique naïve sur V" },
+          { brick: "turboquant:4", name: "TurboQuantV 4 bits", desc: "Hadamard + quant 4b (étale les outliers)" },
+          { brick: "quant:2", name: "QuantV 2 bits", desc: "Compression extrême 2 bits sur V" },
+        ],
+      },
+      {
+        group: "Attention / Masque",
+        slotKind: "attn_mask",
+        items: [
+          { brick: "full", name: "Full Attention", desc: "Toutes les positions k_pos visibles" },
+          { brick: "sliding:2", name: "Sliding Window (w=2)", desc: "Masque hors des 2 dernières positions" },
+        ],
+      },
+      {
+        group: "État récurrent (DeltaNet)",
+        slotKind: "recurrent_state",
+        items: [
+          { brick: "deltanet_fp32", name: "DeltaNet FP32", desc: "État matriciel fixe S en FP32" },
+          { brick: "deltanet_quant:4", name: "DeltaNet Quant 4 bits", desc: "État récurrent compressé 4 bits" },
+        ],
+      },
+      {
+        group: "Normalisation",
+        slotKind: "norm",
+        items: [
+          { brick: "rms_norm", name: "RMSNorm", desc: "x / sqrt(mean(x²) + eps)" },
+          { brick: "none", name: "Aucune (Identité)", desc: "Retire la normalisation (test d'ablation)" },
+        ],
+      },
+      {
+        group: "FFN / MLP",
+        slotKind: "ffn",
+        items: [
+          { brick: "swiglu", name: "SwiGLU", desc: "Porte non-linéaire SiLU(x) · x" },
+          { brick: "relu_mlp", name: "ReLU MLP", desc: "Activation max(x, 0)" },
+          { brick: "none", name: "Aucun (Identité)", desc: "Retire le bloc FFN" },
+        ],
+      },
+    ];
+
+    let state = {
+      blueprintId: "qwen25_real",
+      overrides: {},
+      selectedStageId: null,
+      selectedKernelIdx: 0,
+      codeView: "c",
+      lastData: null,
+      dragging: null,
+    };
+
+    function renderPalette() {
+      const root = $("palette-list");
+      root.innerHTML = "";
+      PALETTE.forEach((g) => {
+        const box = document.createElement("div");
+        box.className = "pal-group";
+        box.innerHTML = `<div class="pal-group-title">${g.group}</div>`;
+        g.items.forEach((item) => {
+          const chip = document.createElement("div");
+          chip.className = "brick-chip";
+          chip.draggable = true;
+          chip.innerHTML = `<div class="name">${item.name}</div><div class="desc">${item.desc}</div>`;
+          chip.addEventListener("dragstart", (e) => {
+            state.dragging = { slotKind: g.slotKind, brick: item.brick };
+            e.dataTransfer.setData("text/plain", JSON.stringify(state.dragging));
+            highlightCompatibleSlots(g.slotKind);
+          });
+          chip.addEventListener("dragend", () => {
+            state.dragging = null;
+            clearHighlights();
+          });
+          box.appendChild(chip);
+        });
+        root.appendChild(box);
+      });
+    }
+
+    function highlightCompatibleSlots(slotKind) {
+      document.querySelectorAll(".stage-node").forEach((el) => {
+        if (el.dataset.slotKind === slotKind) {
+          el.classList.add("drop-compatible");
+        }
+      });
+    }
+    function clearHighlights() {
+      document.querySelectorAll(".stage-node").forEach((el) => {
+        el.classList.remove("drop-compatible", "drop-over");
+      });
+    }
+
+    async function runLayer() {
+      const isReal = state.blueprintId === "qwen25_real";
+      $("status").textContent = isReal ? "Inférence Qwen2.5 (24 couches)…" : "Compilation C…";
+      const slotsStr = Object.entries(state.overrides)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(",");
+
+      let url;
+      if (isReal) {
+        const params = new URLSearchParams({
+          prompt: $("prompt-input").value,
+          slots: slotsStr,
+          layer: $("layer-select").value,
+          scope: $("scope-select").value,
+          max_tokens: $("maxtok-select").value,
+          chat_mode: $("chat-mode").checked ? "1" : "0",
+        });
+        url = "/api/run_real?" + params.toString();
+      } else {
+        const params = new URLSearchParams({
+          blueprint: state.blueprintId,
+          slots: slotsStr,
+          preset: $("preset-select").value,
+          dim: $("dim-select").value,
+          k_pos: "4",
+          prompt: $("prompt-input").value,
+          safetensors: $("st-input").value.trim(),
+        });
+        url = "/api/run_layer?" + params.toString();
+      }
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.error) {
+          $("status").textContent = "Erreur";
+          $("verdict").textContent = "Erreur : " + data.error;
+          return;
+        }
+        state.lastData = data;
+        if (!state.selectedStageId || !data.stages.some((s) => s.id === state.selectedStageId)) {
+          const preferred = data.stages.find((s) => s.is_modified) || data.stages.find((s) => s.slot_kind === "cache_v") || data.stages[0];
+          state.selectedStageId = preferred ? preferred.id : null;
+        }
+        renderAll(data);
+        $("status").textContent = isReal
+          ? `RÉEL · ${data.candidate_ms.toFixed(0)} ms`
+          : `Labo · ${data.candidate.kernels.length} noyaux C`;
+      } catch (err) {
+        $("status").textContent = "Erreur réseau";
+        $("verdict").textContent = String(err);
+      }
+    }
+
+    function renderAll(data) {
+      $("bp-name").textContent = data.blueprint.name;
+      $("bp-summary").textContent = data.blueprint.summary;
+      $("weights-source").textContent = "Source poids : " + data.prompt_trace.weights_source;
+      $("verdict").textContent = data.verdict;
+
+      // Début : tokens du prompt
+      const tokRoot = $("token-pills");
+      tokRoot.innerHTML = "";
+      data.prompt_trace.tokens.forEach((t) => {
+        const span = document.createElement("span");
+        span.className = "tok-pill";
+        span.innerHTML = `${t.text}<span>#${t.id}</span>`;
+        tokRoot.appendChild(span);
+      });
+
+      // Fin : lm_head -> vrai texte généré A vs B + Top-5
+      const same = data.same_emitted_token;
+      $("same-tok-badge").textContent = same ? "Même 1er token" : "1er token changé !";
+      $("same-tok-badge").className = "badge " + (same ? "ok" : "mod");
+
+      const genA = data.baseline_generated !== undefined ? data.baseline_generated : data.baseline_decode.emitted_token;
+      const genB = data.candidate_generated !== undefined ? data.candidate_generated : data.candidate_decode.emitted_token;
+      $("emitted-a").innerHTML = `<span class="emitted-tok">${escapeHtml(genA)}</span> <span style="color:var(--muted);">(1er: ${escapeHtml(data.baseline_decode.emitted_token)} ${(data.baseline_decode.emitted_prob * 100).toFixed(1)}%)</span>`;
+      $("emitted-b").innerHTML = `<span class="emitted-tok ${same ? "" : "changed"}">${escapeHtml(genB)}</span> <span style="color:var(--muted);">(1er: ${escapeHtml(data.candidate_decode.emitted_token)} ${(data.candidate_decode.emitted_prob * 100).toFixed(1)}%)</span>`;
+
+      const top5Root = $("top5-bars");
+      top5Root.innerHTML = "";
+      data.candidate_decode.top5.forEach((tp) => {
+        const pct = Math.min(100, tp.prob * 100);
+        const row = document.createElement("div");
+        row.className = "prob-bar-row";
+        row.innerHTML = `<span>${escapeHtml(tp.text)}</span><div class="prob-track"><div class="prob-fill" style="width:${pct.toFixed(1)}%"></div></div><span>${pct.toFixed(1)}%</span>`;
+        top5Root.appendChild(row);
+      });
+
+      const cosColor = data.diff.cosine_similarity > 0.995 ? "var(--green)" : data.diff.cosine_similarity > 0.95 ? "var(--amber)" : "var(--red)";
+      $("kpis").innerHTML = `
+        <div class="kpi">
+          <div class="k">Similarité cosinus</div>
+          <div class="v" style="color:${cosColor}">${data.diff.cosine_similarity.toFixed(6)}</div>
+          <div class="sub">erreur moy: ${data.diff.mean_abs_diff.toFixed(5)}</div>
+        </div>
+        <div class="kpi">
+          <div class="k">Mémoire KV estimée</div>
+          <div class="v">${data.candidate_kv_bytes.toFixed(2)} o/val</div>
+          <div class="sub">baseline: ${data.baseline_kv_bytes.toFixed(2)} o/val</div>
+        </div>
+        <div class="kpi">
+          <div class="k">Noyaux C / Buffers</div>
+          <div class="v">${data.candidate.kernels.length} noyaux</div>
+          <div class="sub">${data.candidate.intermediate_bytes} o interm.</div>
+        </div>
+        <div class="kpi">
+          <div class="k">Contrôle Oracle</div>
+          <div class="v" style="color:var(--green)">${data.candidate.oracle_error.toExponential(1)}</div>
+          <div class="sub">exec: ${data.candidate.exec_us.toFixed(1)} µs</div>
+        </div>
+      `;
+
+      // Rail central
+      const rail = $("stage-rail");
+      rail.innerHTML = "";
+      data.stages.forEach((st, idx) => {
+        if (idx > 0) {
+          const arr = document.createElement("div");
+          arr.className = "arrow";
+          arr.textContent = "↓";
+          rail.appendChild(arr);
+        }
+        const node = document.createElement("div");
+        node.className = "stage-node" + (st.id === state.selectedStageId ? " selected" : "") + (st.is_modified ? " modified" : "");
+        node.dataset.stageId = st.id;
+        node.dataset.slotKind = st.slot_kind;
+
+        const modBadge = st.is_modified
+          ? `<button class="remove-btn" title="Revenir à la baseline (${st.default_brick})">× Retirer</button>`
+          : `<span class="badge">${st.slot_kind === "fixed" ? "fixe" : "baseline"}</span>`;
+
+        node.innerHTML = `
+          <div class="stage-top">
+            <span class="stage-label">${idx + 1}. ${st.label}</span>
+            ${modBadge}
+          </div>
+          <div class="stage-brick">
+            <span>Brique : ${st.active_brick}</span>
+            <span>${st.output.shape}</span>
+          </div>
+          <div class="stage-delta">
+            <span>sortie [${st.output.min.toFixed(2)} .. ${st.output.max.toFixed(2)}]</span>
+            <span>Δ local : ${st.local_mean_diff.toFixed(4)}</span>
+          </div>
+        `;
+
+        node.addEventListener("click", (e) => {
+          if (e.target.classList.contains("remove-btn")) {
+            e.stopPropagation();
+            delete state.overrides[st.id];
+            runLayer();
+            return;
+          }
+          state.selectedStageId = st.id;
+          renderAll(state.lastData);
+        });
+
+        node.addEventListener("dragover", (e) => {
+          if (state.dragging && state.dragging.slotKind === st.slot_kind) {
+            e.preventDefault();
+            node.classList.add("drop-over");
+          }
+        });
+        node.addEventListener("dragleave", () => node.classList.remove("drop-over"));
+        node.addEventListener("drop", (e) => {
+          e.preventDefault();
+          node.classList.remove("drop-over");
+          if (state.dragging && state.dragging.slotKind === st.slot_kind) {
+            if (state.dragging.brick === st.default_brick) {
+              delete state.overrides[st.id];
+            } else {
+              state.overrides[st.id] = state.dragging.brick;
+            }
+            state.selectedStageId = st.id;
+            runLayer();
+          }
+        });
+
+        rail.appendChild(node);
+      });
+
+      renderSelectedStage(data);
+      renderKernels(data);
+    }
+
+    function renderSelectedStage(data) {
+      const st = data.stages.find((s) => s.id === state.selectedStageId);
+      if (!st) return;
+
+      $("ins-title").textContent = `${st.label}  ·  ${st.active_brick}`;
+      $("ins-badge").textContent = st.is_modified ? "Modifié vs baseline" : "Baseline du modèle";
+      $("ins-badge").className = "badge " + (st.is_modified ? "mod" : "ok");
+
+      // Paramètres modifiables directement (ex. bits ou fenêtre)
+      const pBar = $("ins-params");
+      pBar.innerHTML = "";
+      if (st.active_brick.startsWith("quant:") || st.active_brick.startsWith("turboquant:") || st.active_brick.startsWith("deltanet_quant:")) {
+        const [prefix, bStr] = st.active_brick.split(":");
+        const bits = parseInt(bStr || "4", 10);
+        pBar.classList.remove("hidden");
+        pBar.innerHTML = `<span>Précision : <strong>${bits} bits</strong></span><input type="range" min="2" max="8" value="${bits}" id="stage-bits-slider" />`;
+        $("stage-bits-slider").addEventListener("change", (e) => {
+          state.overrides[st.id] = `${prefix}:${e.target.value}`;
+          runLayer();
+        });
+      } else if (st.active_brick.startsWith("sliding:")) {
+        const w = parseInt(st.active_brick.split(":")[1] || "2", 10);
+        pBar.classList.remove("hidden");
+        pBar.innerHTML = `<span>Fenêtre glissante : <strong>${w} positions</strong></span><input type="range" min="1" max="4" value="${w}" id="stage-win-slider" />`;
+        $("stage-win-slider").addEventListener("change", (e) => {
+          state.overrides[st.id] = `sliding:${e.target.value}`;
+          runLayer();
+        });
+      } else {
+        pBar.classList.add("hidden");
+      }
+
+      $("ins-treatment").textContent = st.treatment_summary;
+      $("ins-in-stats").textContent = `${st.input.shape} · min=${st.input.min.toFixed(3)} max=${st.input.max.toFixed(3)} moy=${st.input.mean.toFixed(3)}`;
+      $("ins-in-sample").textContent = `[ ${st.input.sample.map((v) => v.toFixed(4)).join(", ")} … ]`;
+
+      $("ins-out-stats").textContent = `${st.output.shape} · min=${st.output.min.toFixed(3)} max=${st.output.max.toFixed(3)} moy=${st.output.mean.toFixed(3)}`;
+      $("ins-out-sample").textContent = `[ ${st.output.sample.map((v) => v.toFixed(4)).join(", ")} … ]`;
+
+      $("ins-impact").textContent = `mean |A - B| = ${st.local_mean_diff.toFixed(6)}   ·   max |A - B| = ${st.local_max_diff.toFixed(6)}   ·   cosinus = ${st.local_cosine.toFixed(6)}`;
+    }
+
+    function renderKernels(data) {
+      const kernels = data.candidate.kernels;
+      if (state.selectedKernelIdx >= kernels.length) state.selectedKernelIdx = kernels.length - 1;
+      const pills = $("kernel-pills");
+      pills.innerHTML = "";
+      kernels.forEach((k, idx) => {
+        const b = document.createElement("button");
+        b.className = "kpill" + (idx === state.selectedKernelIdx ? " active" : "");
+        b.textContent = `${k.fn_name} (${k.output_bytes} o)`;
+        b.addEventListener("click", () => {
+          state.selectedKernelIdx = idx;
+          renderKernels(state.lastData);
+        });
+        pills.appendChild(b);
+      });
+      const cur = kernels[state.selectedKernelIdx];
+      if (state.codeView === "ir") {
+        $("kernel-code").classList.add("hidden");
+        $("ir-raw").classList.remove("hidden");
+        $("ir-raw").textContent = data.candidate.ir_raw;
+      } else {
+        $("ir-raw").classList.add("hidden");
+        $("kernel-code").classList.remove("hidden");
+        $("kernel-code").textContent = cur
+          ? (state.codeView === "metal" ? (cur.metal_code || "") : (cur.c_code || ""))
+          : "";
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "↵");
+    }
+
+    $("model-select").addEventListener("change", () => {
+      state.blueprintId = $("model-select").value;
+      state.overrides = {};
+      state.selectedStageId = null;
+      runLayer();
+    });
+    ["layer-select", "scope-select", "maxtok-select", "chat-mode"].forEach((id) => {
+      $(id).addEventListener("change", runLayer);
+    });
+    $("preset-select").addEventListener("change", runLayer);
+    $("dim-select").addEventListener("change", runLayer);
+    $("reset-btn").addEventListener("click", () => {
+      state.overrides = {};
+      runLayer();
+    });
+    function setCodeView(mode) {
+      state.codeView = mode;
+      $("view-c-btn").classList.toggle("active", mode === "c");
+      $("view-metal-btn").classList.toggle("active", mode === "metal");
+      $("view-ir-btn").classList.toggle("active", mode === "ir");
+      if (state.lastData) renderKernels(state.lastData);
+    }
+    $("view-c-btn").addEventListener("click", () => setCodeView("c"));
+    $("view-metal-btn").addEventListener("click", () => setCodeView("metal"));
+    $("view-ir-btn").addEventListener("click", () => setCodeView("ir"));
+    $("run-metal-btn").addEventListener("click", async () => {
+      const box = $("metal-status");
+      box.classList.remove("hidden");
+      box.style.color = "var(--accent)";
+      box.textContent = "Compilation MSL & exécution sur le GPU Apple Silicon…";
+      const slotsStr = Object.entries(state.overrides).map(([k, v]) => `${k}=${v}`).join(",");
+      const params = new URLSearchParams({ blueprint: state.blueprintId, slots: slotsStr });
+      try {
+        const res = await fetch("/api/metal_run?" + params.toString());
+        const d = await res.json();
+        if (d.error) {
+          box.style.color = "var(--red)";
+          box.textContent = "Erreur Metal : " + d.error;
+        } else {
+          box.style.color = "var(--green)";
+          box.textContent = `✓ GPU ${d.device} · ${d.kernels} noyaux MSL · compile ${d.compile_ms.toFixed(1)} ms · exec ${d.exec_us.toFixed(0)} µs · |Metal - CPU| = ${d.gpu_vs_cpu_diff.toExponential(2)} · oracle = ${d.oracle_error.toExponential(2)}`;
+          setCodeView("metal");
+        }
+      } catch (err) {
+        box.style.color = "var(--red)";
+        box.textContent = "Erreur réseau Metal : " + err;
+      }
+    });
+    $("prompt-run-btn").addEventListener("click", runLayer);
+    $("prompt-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runLayer();
+    });
+    $("hf-load-btn").addEventListener("click", async () => {
+      const src = $("hf-input").value.trim();
+      if (!src) return;
+      $("status").textContent = "Lecture config.json…";
+      const res = await fetch("/api/hf_config?source=" + encodeURIComponent(src));
+      const data = await res.json();
+      if (data.error) {
+        $("status").textContent = "Erreur HF";
+        $("verdict").textContent = "Erreur config.json : " + data.error;
+        return;
+      }
+      state.blueprintId = data.blueprint.id;
+      state.overrides = {};
+      state.selectedStageId = null;
+      runLayer();
+    });
+
+    renderPalette();
+    runLayer();
+  </script>
+</body>
+</html>

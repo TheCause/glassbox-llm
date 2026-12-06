@@ -1,0 +1,7 @@
+[package]
+name = "glassbox-llm"
+version = "0.1.0"
+edition = "2021"
+description = "Laboratoire transparent de compilation de tenseurs en Rust : front-end à axes nommés (ZML) × cœur UOp/PatternMatcher/codegen (tinygrad)"
+
+[dependencies]

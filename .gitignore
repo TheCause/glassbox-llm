@@ -1,0 +1,9 @@
+/target/
+/_ref/
+Cargo.lock
+*.dylib
+*.so
+*.c
+/models/
+*.mp4
+!docs/demo.mp4
